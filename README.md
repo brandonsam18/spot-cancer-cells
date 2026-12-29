@@ -9,8 +9,9 @@ explain is a model nobody will trust.
 
 ## Status
 
-Just getting started. There is a script to download the validation set and preview
-example patches. There is no trained model yet.
+Early days. There are scripts to preview example patches and to train a model. The
+training script has only been tried on a small sample, so there are no real
+results yet.
 
 ## Plan
 
@@ -60,6 +61,24 @@ python preview_data.py
 ```
 
 Add `--seed 1` (or any number) to see different patches.
+
+Try the training script on a small sample (about a minute on an Apple M5):
+
+```bash
+python train.py --trial
+```
+
+The trial trains and checks on patches from the validation set, which can come
+from the same slides. Its scores only show that the code works.
+
+Train on the full training set (downloads 6.4 GB the first time):
+
+```bash
+python train.py --download
+```
+
+This fine-tunes a ResNet-18 that was pretrained on everyday photos. The best
+model is saved in `models/` and the scores after each pass in `outputs/`.
 
 ## Links
 

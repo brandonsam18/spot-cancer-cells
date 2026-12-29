@@ -1,4 +1,8 @@
+certifi
 h5py
 matplotlib
 numpy
 requests
+scikit-learn
+torch
+torchvision

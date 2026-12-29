@@ -27,12 +27,16 @@ BASE_URL = "https://zenodo.org/records/2546921/files"
 
 IMAGES = "camelyonpatch_level_2_split_valid_x.h5"
 LABELS = "camelyonpatch_level_2_split_valid_y.h5"
+TRAIN_IMAGES = "camelyonpatch_level_2_split_train_x.h5"
+TRAIN_LABELS = "camelyonpatch_level_2_split_train_y.h5"
 
 # MD5 of each .gz file, as listed by Zenodo. The PatchCamelyon GitHub page lists
 # the validation and test checksums the other way round.
 CHECKSUMS = {
     IMAGES: "d5b63470df7cfa627aeec8b9dc0c066e",
     LABELS: "2b85f58b927af9964a4c15b8f7e8f179",
+    TRAIN_IMAGES: "1571f514728f59376b705fc836ff4b63",
+    TRAIN_LABELS: "35c2d7259d906cfc8143347bb8e05be7",
 }
 
 PATCH_SIZE = 96
