@@ -1,0 +1,64 @@
+# Data and models (large, and slides may contain patient information)
+/data/
+/models/
+
+# Slide image formats
+*.svs
+*.ndpi
+*.scn
+*.mrxs
+*.vms
+*.vmu
+*.bif
+*.czi
+*.dcm
+*.tif
+*.tiff
+
+# Trained model files and arrays
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.hdf5
+*.keras
+*.onnx
+*.safetensors
+*.npy
+*.npz
+
+# Training output
+/runs/
+/outputs/
+/wandb/
+/mlruns/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
+
+# Claude Code personal settings
+.claude/settings.local.json
