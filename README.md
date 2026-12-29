@@ -9,7 +9,8 @@ explain is a model nobody will trust.
 
 ## Status
 
-Just getting started. There is no code or trained model here yet.
+Just getting started. There is a script to download the validation set and preview
+example patches. There is no trained model yet.
 
 ## Plan
 
@@ -46,9 +47,19 @@ The data is not stored in this repository. The compressed download is about
 ```bash
 git clone https://github.com/brandonsam18/spot-cancer-cells.git
 cd spot-cancer-cells
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-Setup and usage steps will be added along with the code.
+Download the validation set (about 0.8 GB, first run only) and save a picture of
+example patches to `outputs/example_patches.png`:
+
+```bash
+python preview_data.py
+```
+
+Add `--seed 1` (or any number) to see different patches.
 
 ## Links
 
