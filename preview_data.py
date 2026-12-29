@@ -11,6 +11,7 @@ import argparse
 import gzip
 import hashlib
 import shutil
+import time
 from pathlib import Path
 
 import h5py
@@ -39,8 +40,62 @@ CHECKSUMS = {
     TRAIN_LABELS: "35c2d7259d906cfc8143347bb8e05be7",
 }
 
+MAX_FAILURES = 8  # tries in a row without progress before giving up
+RETRY_SECONDS = 2  # doubles after each failed try, up to a minute
+
 PATCH_SIZE = 96
 CENTER_SIZE = 32  # only tumor inside this central square makes a patch "cancer"
+
+
+def fetch(url, archive, label):
+    """Download url to archive, continuing from whatever is already there.
+
+    If the connection drops, reconnect and carry on. Give up only after
+    MAX_FAILURES tries in a row that bring in nothing new.
+    """
+    failures = 0
+    last_percent = -1
+    while True:
+        done = archive.stat().st_size if archive.exists() else 0
+        before = done
+        try:
+            headers = {"Range": f"bytes={done}-"} if done else {}
+            with requests.get(url, headers=headers, stream=True, timeout=60) as response:
+                if done and response.status_code == 416:
+                    return  # nothing left to fetch
+                response.raise_for_status()
+                if done and response.status_code != 206:
+                    done = 0  # the server ignored the resume request
+                total = done + int(response.headers.get("Content-Length", 0))
+                with open(archive, "ab" if done else "wb") as file:
+                    for chunk in response.iter_content(chunk_size=1024 * 1024):
+                        file.write(chunk)
+                        done += len(chunk)
+                        percent = 100 * done // total if total else 0
+                        if percent != last_percent:
+                            print(f"\rDownloading {label}: {percent}%", end="", flush=True)
+                            last_percent = percent
+            if done >= total:
+                print()
+                return
+            problem = "connection closed early"
+        except requests.RequestException as error:
+            response = error.response
+            if response is not None and response.status_code < 500:
+                if response.status_code != 429:  # 429 means "slow down"
+                    raise
+            problem = type(error).__name__
+
+        size = archive.stat().st_size if archive.exists() else 0
+        failures = 0 if size > before else failures + 1
+        if failures >= MAX_FAILURES:
+            raise SystemExit(
+                f"\nDownload stopped ({problem}). Run again to continue from "
+                f"{size / 1e9:.2f} GB."
+            )
+        wait = min(60, RETRY_SECONDS * 2**failures)
+        print(f"\n{problem} at {size / 1e9:.2f} GB, resuming in {wait:g} s", flush=True)
+        time.sleep(wait)
 
 
 def download(name, data_dir):
@@ -53,37 +108,24 @@ def download(name, data_dir):
     data_dir.mkdir(parents=True, exist_ok=True)
     archive = data_dir / f"{name}.gz.part"
     unpacked = data_dir / f"{name}.part"
+    # The partial download is kept on failure, so running again continues it.
+    fetch(f"{BASE_URL}/{name}.gz?download=1", archive, name)
+
+    with open(archive, "rb") as file:
+        checksum = hashlib.file_digest(file, "md5").hexdigest()
+    if checksum != CHECKSUMS[name]:
+        archive.unlink()
+        raise SystemExit(f"{name} was damaged during download. Please run again.")
+
+    print(f"Unpacking {name}")
     try:
-        md5 = hashlib.md5()
-        done = 0
-        last_percent = -1
-        with requests.get(
-            f"{BASE_URL}/{name}.gz?download=1", stream=True, timeout=60
-        ) as response:
-            response.raise_for_status()
-            total = int(response.headers.get("Content-Length", 0))
-            with open(archive, "wb") as file:
-                for chunk in response.iter_content(chunk_size=1024 * 1024):
-                    file.write(chunk)
-                    md5.update(chunk)
-                    done += len(chunk)
-                    percent = 100 * done // total if total else 0
-                    if percent != last_percent:
-                        print(f"\rDownloading {name}: {percent}%", end="", flush=True)
-                        last_percent = percent
-        print()
-
-        if md5.hexdigest() != CHECKSUMS[name]:
-            raise SystemExit(f"{name} was damaged during download. Please run again.")
-
-        print(f"Unpacking {name}")
         with gzip.open(archive, "rb") as source, open(unpacked, "wb") as destination:
             shutil.copyfileobj(source, destination, 1024 * 1024)
         # Rename last, so a file with the final name is always complete.
         unpacked.rename(target)
     finally:
-        archive.unlink(missing_ok=True)
         unpacked.unlink(missing_ok=True)
+    archive.unlink()
     return target
 
 
