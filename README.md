@@ -9,9 +9,9 @@ explain is a model nobody will trust.
 
 ## Status
 
-Early days. There are scripts to preview example patches and to train a model. The
-training script has only been tried on a small sample, so there are no real
-results yet.
+Early days. There are scripts to preview example patches, train a model and make
+Grad-CAM heatmaps. They have only been tried on a small sample, so there are no
+real results yet.
 
 ## Plan
 
@@ -79,6 +79,21 @@ python train.py --download
 
 This fine-tunes a ResNet-18 that was pretrained on everyday photos. The best
 model is saved in `models/` and the scores after each pass in `outputs/`.
+
+Make Grad-CAM heatmaps for the trained model, saved to `outputs/gradcam.png`:
+
+```bash
+python gradcam.py
+```
+
+Add `--model models/trial.pt` to use the trial model instead. The picture shows
+random validation patches the model got right and wrong. Red areas pushed it
+toward its answer, whether that was "cancer" or "no cancer".
+
+The heatmaps are coarse: by default the model only sees a 3 x 3 grid at the layer
+used, stretched to fit the patch. `--layer layer3` gives a finer 6 x 6 grid from
+an earlier layer. Either way, they hint at where the model looked, not at the
+exact outline of a tumor.
 
 ## Links
 
