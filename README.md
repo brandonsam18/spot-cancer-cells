@@ -1,10 +1,45 @@
-# Spot Cancer Cells
+# Spot Cancer Cells in Tissue Slides
 
-A project to spot cancer cells in images of tissue slides.
+An image classifier that looks at a small patch of lymph node tissue and
+predicts whether it contains cancer, then shows which parts of the image led to
+that prediction.
+
+The second half matters as much as the first: in medicine, a model you can't
+explain is a model nobody will trust.
 
 ## Status
 
-Just getting started. There is no code, dataset or trained model here yet.
+Just getting started. There is no code or trained model here yet.
+
+## Plan
+
+- [ ] Download PatchCamelyon and look through example patches
+- [ ] Train a CNN using transfer learning (start from a pretrained model)
+- [ ] Measure it on the held-out test set: accuracy, AUC, and missed cancers
+- [ ] Add Grad-CAM heatmaps to see where the model is looking
+- [ ] Review the heatmaps, including for patches the model gets wrong
+- [ ] Write up the results here
+
+## Data
+
+[PatchCamelyon (PCam)](https://github.com/basveeling/pcam) has 327,680 color
+patches, each 96 x 96 pixels, taken from scans of lymph node sections.
+
+| Split | Patches |
+| --- | --- |
+| Training | 262,144 |
+| Validation | 32,768 |
+| Test | 32,768 |
+
+Each split is balanced 50/50 between cancer and no cancer, and no slide appears
+in more than one split.
+
+A patch is labeled as cancer if its **center 32 x 32 pixels** contain at least
+one pixel of tumor. Tumor only in the outer area doesn't count, which is worth
+remembering when reading the Grad-CAM heatmaps.
+
+The data is not stored in this repository. The compressed download is about
+8 GB; put it in `data/`, and trained models in `models/`. Git ignores both.
 
 ## Getting started
 
@@ -15,15 +50,21 @@ cd spot-cancer-cells
 
 Setup and usage steps will be added along with the code.
 
-## Data
+## Links
 
-Slide images and trained models are not stored in this repository: they are
-large, and slides can contain patient information. Put them in `data/` and
-`models/`, which git ignores.
+- [PatchCamelyon dataset](https://github.com/basveeling/pcam)
+- [Kaggle: Histopathologic Cancer Detection](https://www.kaggle.com/c/histopathologic-cancer-detection)
+- [fastai walkthrough](https://towardsdatascience.com/histopathological-cancer-detection-with-deep-neural-networks-3399be879671)
 
-Only use slides that are de-identified and that you have permission to use.
-Labels and file metadata can contain patient details as well as the image itself.
+## Credits
+
+- B. S. Veeling, J. Linmans, J. Winkens, T. Cohen, M. Welling.
+  [Rotation Equivariant CNNs for Digital Pathology](https://arxiv.org/abs/1806.03962), 2018.
+- B. Ehteshami Bejnordi et al.
+  [Diagnostic Assessment of Deep Learning Algorithms for Detection of Lymph Node Metastases in Women With Breast Cancer](https://doi.org/10.1001/jama.2017.14585).
+  JAMA 318(22), 2199–2210.
 
 ## Disclaimer
 
-This is not a medical device. Do not use it for diagnosis or treatment decisions.
+This is a learning project, not a medical device. Do not use it for diagnosis or
+treatment decisions.
