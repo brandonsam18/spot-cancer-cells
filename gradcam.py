@@ -8,6 +8,10 @@ Usage:
 Red areas pushed the model toward the answer it gave, whether that answer was
 "cancer" or "no cancer". Each heatmap is scaled to its own strongest area, so
 colors can't be compared between patches.
+
+This uses the HiResCAM form of Grad-CAM, which keeps track of where each feature
+mattered instead of averaging that away. For the standard model at layer4 the two
+are identical. The --center model needs it, because it treats the center specially.
 """
 
 import argparse
@@ -19,7 +23,7 @@ from torch import nn
 
 from preview_data import CENTER_SIZE, IMAGES, LABELS, PATCH_SIZE, ROOT, download, plt
 from preview_data import Rectangle, positive_int
-from train import BLOCK, Patches, build_model, pick_device, prepare
+from train import BLOCK, Patches, load_model, pick_device, prepare
 
 GROUPS = (
     # title, is it cancer, did the model say cancer
@@ -44,8 +48,7 @@ def grad_cam(model, layer, x):
     # "no cancer", so every heatmap explains the answer that was given.
     answer = torch.where(scores > 0, scores, -scores)
     gradients = torch.autograd.grad(answer.sum(), features)[0]
-    weights = gradients.mean(dim=(2, 3), keepdim=True)
-    heat = (weights * features).sum(dim=1, keepdim=True).relu()
+    heat = (gradients * features).sum(dim=1, keepdim=True).relu()
     heat = nn.functional.interpolate(
         heat, size=(PATCH_SIZE, PATCH_SIZE), mode="bilinear", align_corners=False
     ).squeeze(1)
@@ -115,10 +118,7 @@ def main():
         raise SystemExit(f"No model at {args.model}. Train one first with train.py.")
 
     device = pick_device()
-    saved = torch.load(args.model, map_location="cpu", weights_only=True)
-    model = build_model(pretrained=False)
-    model.load_state_dict(saved["model"])
-    model.to(device).eval()
+    model = load_model(args.model).to(device)
 
     images_path = download(IMAGES, args.data_dir)
     labels_path = download(LABELS, args.data_dir)

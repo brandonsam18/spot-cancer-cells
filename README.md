@@ -9,18 +9,60 @@ explain is a model nobody will trust.
 
 ## Status
 
-Early days. There are scripts to preview example patches, train a model and make
-Grad-CAM heatmaps. They have only been tried on a small sample, so there are no
-real results yet.
+Three models have been trained and compared on the validation set. The best reaches
+an AUC of 0.964. The final check on the held-out test set has not been run yet.
 
 ## Plan
 
-- [ ] Download PatchCamelyon and look through example patches
-- [ ] Train a CNN using transfer learning (start from a pretrained model)
+- [x] Download PatchCamelyon and look through example patches
+- [x] Train a CNN using transfer learning (start from a pretrained model)
 - [ ] Measure it on the held-out test set: accuracy, AUC, and missed cancers
-- [ ] Add Grad-CAM heatmaps to see where the model is looking
-- [ ] Review the heatmaps, including for patches the model gets wrong
+- [x] Add Grad-CAM heatmaps to see where the model is looking
+- [x] Review the heatmaps, including for patches the model gets wrong
 - [ ] Write up the results here
+
+## Results so far
+
+Scores on the 32,768 validation patches, which come from slides not used in
+training. Each model is a ResNet-18 trained for three passes over the 262,144
+training patches, keeping the pass with the best AUC.
+
+| Model | AUC | Accuracy | Missed cancers | False alarms | Missed cancers at 20% false alarms |
+| --- | --- | --- | --- | --- | --- |
+| Standard | 0.961 | 88.5% | 19.2% | 3.8% | 6.1% |
+| Extra weight on the center (`--center`) | 0.959 | 88.8% | 18.8% | 3.7% | 6.5% |
+| **Stronger color variation (`--stain`)** | **0.964** | **89.6%** | **14.8%** | 6.0% | **4.8%** |
+
+Accuracy, missed cancers and false alarms use a cutoff of 50% except in the last
+column. AUC is the chance that a random cancer patch scores higher than a random
+healthy one.
+
+The cutoff matters more than the choice of model. For the best model:
+
+| Call it cancer above | Missed cancers | False alarms | Accuracy |
+| --- | --- | --- | --- |
+| 50% | 14.8% | 6.0% | 89.6% |
+| 20% | 8.4% | 12.6% | 89.5% |
+| 10% | 4.9% | 19.6% | 87.7% |
+| 5% | 3.0% | 28.8% | 84.1% |
+
+What the experiments showed:
+
+- **Varying the stain colors helped a little.** Labs stain slides differently, so
+  training randomly changes the strength of each dye.
+- **Focusing on the center didn't help.** Heatmaps showed the standard model paid
+  little extra attention to the center square that sets the label: 15% of the heat
+  for caught cancers, where evenly spread heat would give 11%. Giving the center
+  extra weight raised that to 41%, but predictions didn't improve.
+- **All three models overfit.** By the last pass, loss was about 0.11 on training
+  patches and about 0.30 on validation patches.
+
+Keep in mind:
+
+- Each model was trained once, so small differences could be luck.
+- The same validation patches were used to choose between models, passes and
+  cutoffs, so these scores are slightly optimistic. Only the test set can give a
+  fair final number.
 
 ## Data
 
@@ -77,16 +119,19 @@ Train on the full training set (downloads 6.4 GB the first time):
 python train.py --download
 ```
 
-This fine-tunes a ResNet-18 that was pretrained on everyday photos. The best
-model is saved in `models/` and the scores after each pass in `outputs/`.
+This fine-tunes a ResNet-18 that was pretrained on everyday photos, and takes
+about 30 minutes on an Apple M5. The best model is saved in `models/` and the
+scores after each pass in `outputs/`. Add `--stain` for stronger color variation
+(the best model so far) or `--center` to give the center extra weight. Each option
+saves to its own file.
 
-Make Grad-CAM heatmaps for the trained model, saved to `outputs/gradcam.png`:
+Make Grad-CAM heatmaps for a trained model, saved to `outputs/gradcam.png`:
 
 ```bash
-python gradcam.py
+python gradcam.py --model models/resnet18_stain.pt
 ```
 
-Add `--model models/trial.pt` to use the trial model instead. The picture shows
+Leave out `--model` to use the standard model. The picture shows
 random validation patches the model got right and wrong. Red areas pushed it
 toward its answer, whether that was "cancer" or "no cancer".
 

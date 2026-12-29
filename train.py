@@ -4,6 +4,8 @@ Usage:
     python train.py --trial      # quick check on part of the validation set
     python train.py --download   # full training (first run downloads 6.4 GB)
     python train.py              # full training, data already downloaded
+    python train.py --center     # same, but the model gives the center extra weight
+    python train.py --stain      # same, but with stronger color variation
 
 A trial only shows that the code works. Its patches for training and checking can
 come from the same slides, so its scores say nothing reliable about the model.
@@ -40,6 +42,11 @@ TRIAL_CHECK_BLOCKS = 32  # 1,024 patches
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
 
+# How much red, green and blue light each dye absorbs (Ruifrok and Johnston, 2001):
+# hematoxylin (purple), eosin (pink), and a third direction for everything else.
+STAINS = torch.tensor([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11], [0.27, 0.57, 0.78]])
+UNMIX = torch.linalg.inv(STAINS)
+
 
 def pick_device():
     if torch.cuda.is_available():
@@ -49,11 +56,36 @@ def pick_device():
     return torch.device("cpu")
 
 
-def build_model(pretrained=True):
+class CenterAndAveragePool(nn.Module):
+    """Summarize a feature grid as its center cell plus the average of all cells.
+
+    A 96x96 patch becomes a 3x3 grid, whose center cell lines up with the 32x32
+    square that sets the label. Plain averaging gives that cell no extra weight.
+    """
+
+    def forward(self, features):
+        height, width = features.shape[2:]
+        center = features[:, :, height // 2, width // 2]
+        return torch.cat([center, features.mean(dim=(2, 3))], dim=1)
+
+
+def build_model(pretrained=True, center=False):
     """ResNet-18 with its last layer replaced by a single cancer score."""
     model = resnet18(weights=ResNet18_Weights.DEFAULT if pretrained else None)
-    model.fc = nn.Linear(model.fc.in_features, 1)
+    inputs = model.fc.in_features
+    if center:
+        model.avgpool = CenterAndAveragePool()
+        inputs *= 2
+    model.fc = nn.Linear(inputs, 1)
     return model
+
+
+def load_model(path):
+    """Load a model saved by this script, ready to make predictions."""
+    saved = torch.load(path, map_location="cpu", weights_only=True)
+    model = build_model(pretrained=False, center=saved.get("center", False))
+    model.load_state_dict(saved["model"])
+    return model.eval()
 
 
 class Patches:
@@ -86,7 +118,27 @@ class Patches:
                 yield torch.from_numpy(images[pick]), torch.from_numpy(labels[pick])
 
 
-def prepare(images, device, augment=False):
+def vary_stain(x):
+    """Randomly change each patch's dye strengths, brightness and contrast.
+
+    Labs stain slides differently. Changing the dyes themselves, rather than red,
+    green and blue, gives colors that a real slide could have.
+    """
+    n, device = len(x), x.device
+
+    def between(low, high, *shape):
+        return low + (high - low) * torch.rand(n, *shape, device=device)
+
+    absorbed = -torch.log(x.clamp_min(1 / 255))
+    dyes = torch.einsum("nchw,cd->ndhw", absorbed, UNMIX.to(device))
+    dyes = dyes * between(0.65, 1.35, 3, 1, 1) + between(-0.04, 0.04, 3, 1, 1)
+    x = torch.exp(-torch.einsum("ndhw,dc->nchw", dyes, STAINS.to(device)))
+    middle = x.mean(dim=(1, 2, 3), keepdim=True)
+    x = (x - middle) * between(0.8, 1.2, 1, 1, 1) + middle * between(0.85, 1.15, 1, 1, 1)
+    return x.clamp(0, 1)
+
+
+def prepare(images, device, augment=False, stain=False):
     """Turn raw patches into model input, optionally with random variations."""
     x = images.to(device).permute(0, 3, 1, 2).float() / 255
     if augment:
@@ -101,9 +153,12 @@ def prepare(images, device, augment=False):
         x = torch.where(coin(), x.flip(2), x)
         x = torch.where(coin(), x.transpose(2, 3), x)
         # Slides differ in staining, so vary the strength and tint of colors.
-        gain = 1 + 0.2 * (torch.rand(n, 3, 1, 1, device=device) - 0.5)
-        shift = 0.1 * (torch.rand(n, 3, 1, 1, device=device) - 0.5)
-        x = (x * gain + shift).clamp(0, 1)
+        if stain:
+            x = vary_stain(x)
+        else:
+            gain = 1 + 0.2 * (torch.rand(n, 3, 1, 1, device=device) - 0.5)
+            shift = 0.1 * (torch.rand(n, 3, 1, 1, device=device) - 0.5)
+            x = (x * gain + shift).clamp(0, 1)
     mean = torch.tensor(MEAN, device=device).view(1, 3, 1, 1)
     std = torch.tensor(STD, device=device).view(1, 3, 1, 1)
     return (x - mean) / std
@@ -162,6 +217,12 @@ def main():
     parser = argparse.ArgumentParser(description="Train a tissue patch classifier.")
     parser.add_argument("--trial", action="store_true", help="quick run on a small sample")
     parser.add_argument("--download", action="store_true", help="fetch missing data")
+    parser.add_argument(
+        "--center", action="store_true", help="give the center of each patch extra weight"
+    )
+    parser.add_argument(
+        "--stain", action="store_true", help="vary colors more strongly in training"
+    )
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
     parser.add_argument("--epochs", type=int, default=3, help="passes over the data")
     parser.add_argument("--batch-size", type=int, default=128)
@@ -178,7 +239,7 @@ def main():
     print(f"Device: {device}")
     print(f"Training on {len(train_data):,} patches, checking on {len(check_data):,}")
 
-    model = build_model().to(device)
+    model = build_model(center=args.center).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-2)
     # Batches are cut per group, so count them the same way batches() does.
     group = BLOCK * BLOCKS_PER_GROUP
@@ -189,6 +250,10 @@ def main():
     )
 
     run = "trial" if args.trial else "resnet18"
+    if args.center:
+        run += "_center"
+    if args.stain:
+        run += "_stain"
     model_path = ROOT / "models" / f"{run}.pt"
     history_path = ROOT / "outputs" / f"{run}_history.json"
     model_path.parent.mkdir(exist_ok=True)
@@ -204,7 +269,8 @@ def main():
             train_data.batches(args.batch_size, rng), start=1
         ):
             optimizer.zero_grad()
-            scores = model(prepare(images, device, augment=True)).squeeze(1)
+            x = prepare(images, device, augment=True, stain=args.stain)
+            scores = model(x).squeeze(1)
             loss = nn.functional.binary_cross_entropy_with_logits(
                 scores, labels.to(device).float()
             )
@@ -239,7 +305,10 @@ def main():
         )
         if result["auc"] > best_auc:
             best_auc = result["auc"]
-            torch.save({"model": model.state_dict(), "result": result}, model_path)
+            torch.save(
+                {"model": model.state_dict(), "center": args.center, "result": result},
+                model_path,
+            )
 
     print(f"Saved the best model to {model_path}")
     if args.trial:
