@@ -30,6 +30,8 @@ IMAGES = "camelyonpatch_level_2_split_valid_x.h5"
 LABELS = "camelyonpatch_level_2_split_valid_y.h5"
 TRAIN_IMAGES = "camelyonpatch_level_2_split_train_x.h5"
 TRAIN_LABELS = "camelyonpatch_level_2_split_train_y.h5"
+TEST_IMAGES = "camelyonpatch_level_2_split_test_x.h5"
+TEST_LABELS = "camelyonpatch_level_2_split_test_y.h5"
 
 # MD5 of each .gz file, as listed by Zenodo. The PatchCamelyon GitHub page lists
 # the validation and test checksums the other way round.
@@ -38,6 +40,8 @@ CHECKSUMS = {
     LABELS: "2b85f58b927af9964a4c15b8f7e8f179",
     TRAIN_IMAGES: "1571f514728f59376b705fc836ff4b63",
     TRAIN_LABELS: "35c2d7259d906cfc8143347bb8e05be7",
+    TEST_IMAGES: "d8c2d60d490dbd479f8199bdfa0cf6ec",
+    TEST_LABELS: "60a7035772fbdb7f34eb86d4420cf66a",
 }
 
 MAX_FAILURES = 8  # tries in a row without progress before giving up

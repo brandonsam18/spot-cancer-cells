@@ -9,19 +9,57 @@ explain is a model nobody will trust.
 
 ## Status
 
-Three models have been trained and compared on the validation set. The best reaches
-an AUC of 0.964. The final check on the held-out test set has not been run yet.
+Complete. The final model scores an AUC of **0.950** on 32,768 held-out test
+patches. With the cutoff chosen beforehand, it misses 9.4% of cancers and raises false
+alarms on 16.8% of healthy patches.
 
 ## Plan
 
 - [x] Download PatchCamelyon and look through example patches
 - [x] Train a CNN using transfer learning (start from a pretrained model)
-- [ ] Measure it on the held-out test set: accuracy, AUC, and missed cancers
+- [x] Measure it on the held-out test set: accuracy, AUC, and missed cancers
 - [x] Add Grad-CAM heatmaps to see where the model is looking
 - [x] Review the heatmaps, including for patches the model gets wrong
-- [ ] Write up the results here
+- [x] Write up the results here
 
-## Results so far
+## Final results
+
+The model with stronger color variation was tested once on the test set. The model
+and the 10% cutoff were chosen on the validation set, before any test score was
+seen. The 50% cutoff is shown for comparison.
+
+| Measure | Validation | Test |
+| --- | --- | --- |
+| AUC | 0.964 | **0.950** |
+| Missed cancers, 10% cutoff | 4.9% | **9.4%** |
+| False alarms, 10% cutoff | 19.6% | **16.8%** |
+| Accuracy, 10% cutoff | 87.7% | **86.9%** |
+| Missed cancers, 50% cutoff | 14.8% | **23.9%** |
+| False alarms, 50% cutoff | 6.0% | **4.4%** |
+| Accuracy, 50% cutoff | 89.6% | **85.9%** |
+
+AUC is the chance that a random cancer patch scores higher than a random healthy
+one: 1.0 is perfect and 0.5 is guessing. The cutoff is the score above which a
+patch is called cancer.
+
+- **The ranking held up fairly well on new slides**, with a small drop in AUC.
+- **The cutoff did not carry over exactly.** On the test slides the model was more
+  reluctant to say "cancer", so it missed about twice as many cancers as expected
+  at the 10% cutoff, with fewer false alarms. Real use would need the cutoff
+  checked on each new source of slides.
+- **Accuracy hides this.** At the 50% cutoff, accuracy is 85.9%, yet nearly a quarter
+  of cancers are missed.
+
+### Limits
+
+- The model judges small patches, not whole slides or patients.
+- All the slides come from one dataset collected at two centers. Results elsewhere
+  could be worse.
+- It still misses about 1 in 10 cancer patches at the chosen cutoff.
+- Grad-CAM heatmaps are a rough guide to where the model looked, not proof that it
+  uses the right features.
+
+## How the model was chosen
 
 Scores on the 32,768 validation patches, which come from slides not used in
 training. Each model is a ResNet-18 trained for three passes over the 262,144
@@ -34,8 +72,7 @@ training patches, keeping the pass with the best AUC.
 | **Stronger color variation (`--stain`)** | **0.964** | **89.6%** | **14.8%** | 6.0% | **4.8%** |
 
 Accuracy, missed cancers and false alarms use a cutoff of 50% except in the last
-column. AUC is the chance that a random cancer patch scores higher than a random
-healthy one.
+column.
 
 The cutoff matters more than the choice of model. For the best model:
 
@@ -61,8 +98,8 @@ Keep in mind:
 
 - Each model was trained once, so small differences could be luck.
 - The same validation patches were used to choose between models, passes and
-  cutoffs, so these scores are slightly optimistic. Only the test set can give a
-  fair final number.
+  cutoffs, so these scores are slightly optimistic. The test scores above are the
+  fair ones.
 
 ## Data
 
@@ -122,7 +159,7 @@ python train.py --download
 This fine-tunes a ResNet-18 that was pretrained on everyday photos, and takes
 about 30 minutes on an Apple M5. The best model is saved in `models/` and the
 scores after each pass in `outputs/`. Add `--stain` for stronger color variation
-(the best model so far) or `--center` to give the center extra weight. Each option
+(the final model) or `--center` to give the center extra weight. Each option
 saves to its own file.
 
 Make Grad-CAM heatmaps for a trained model, saved to `outputs/gradcam.png`:
@@ -139,6 +176,12 @@ The heatmaps are coarse: by default the model only sees a 3 x 3 grid at the laye
 used, stretched to fit the patch. `--layer layer3` gives a finer 6 x 6 grid from
 an earlier layer. Either way, they hint at where the model looked, not at the
 exact outline of a tumor.
+
+Score the final model on the test set (downloads 0.8 GB the first time):
+
+```bash
+python final_test.py
+```
 
 ## Links
 
