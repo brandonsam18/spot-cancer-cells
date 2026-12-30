@@ -50,6 +50,17 @@ patch is called cancer.
 - **Accuracy hides this.** At the 50% cutoff, accuracy is 85.9%, yet nearly a quarter
   of cancers are missed.
 
+### Where the model looks
+
+![Grad-CAM heatmaps from the final model: four patches each of cancers caught, cancers missed, correct "no cancer" answers and false alarms](images/gradcam.jpg)
+
+Randomly picked validation patches, each next to its heatmap. Red areas pushed the
+model toward the answer it gave, and the yellow box marks the area that sets the
+label. Caught, missed and false alarm here use the 50% cutoff. In several false
+alarms the model reacted mostly to areas outside the box.
+
+Tissue patches are from [PatchCamelyon](https://github.com/basveeling/pcam) (CC0).
+
 ### Limits
 
 - The model judges small patches, not whole slides or patients.
